@@ -31,6 +31,12 @@ You'll need these test tracks:
       `initialising` line.
 - [ ] Tools menu has *Lyrics Overlay: Show or Hide* and *Lyrics Overlay: Lock or Unlock*.
 
+## Shutdown
+
+- [ ] Exit MusicBee from its menu with the overlay visible. No collection-modified exception appears.
+- [ ] Repeat while paused with *Hide lyrics when paused* on, and while a lookup is running.
+- [ ] Disable the plugin without exiting MusicBee. Its overlay disappears immediately; enable it again.
+
 ## Transparency
 
 - [ ] Play A. Only the text, its outline and its shadow are visible over the desktop or other
@@ -72,7 +78,13 @@ You'll need these test tracks:
 - [ ] Play A. The highlighted line changes in time with the singing, previous and next lines show
       dimmer, and before the first line the center is empty with upcoming lines below.
 - [ ] Seek forward and back with the progress bar. The correct line appears within about 0.1 s.
-- [ ] Pause. The line holds. Resume. It continues correctly.
+- [ ] With *Hide lyrics when paused* off (the default), pause. The line holds. Resume. It continues correctly.
+- [ ] Turn *Hide lyrics when paused* on. Pause hides the whole overlay; resume restores the correct
+      synced line. Repeat with plain lyrics and with a lookup completing while paused.
+- [ ] While paused, toggle the setting: off shows the overlay, on hides it. Cancel restores the
+      original setting. OK and a restart keep it, including when MusicBee starts paused.
+- [ ] With pause hiding on, hide the overlay using the Tools menu, then pause and resume. It stays
+      hidden. Showing it via the menu while paused takes effect only when playback resumes.
 - [ ] Stop. The overlay clears.
 
 ## Animation smoothness

@@ -74,7 +74,7 @@ namespace MusicBeePlugin
         public void Close(PluginCloseReason reason) => Guard("close", () =>
         {
             FileLog.Info("closing: " + reason);
-            DisposeController();
+            DisposeController(applicationExiting: reason == PluginCloseReason.MusicBeeClosing);
         });
 
         /// <summary>The user clicked Uninstall: remove settings, cache and logs.</summary>
@@ -115,11 +115,11 @@ namespace MusicBeePlugin
 
         string SettingsPath => Path.Combine(_dataDir ?? "", "settings.json");
 
-        void DisposeController()
+        void DisposeController(bool applicationExiting = false)
         {
             var c = _controller;
             _controller = null;
-            if (c != null) OnUi(c.Dispose);
+            if (c != null) OnUi(() => c.Dispose(applicationExiting));
         }
 
         Form MainWindow() => Control.FromHandle(_api.MB_GetWindowHandle()) as Form;

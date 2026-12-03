@@ -84,6 +84,7 @@ namespace MusicBeePlugin
 
             Row(grid, "", Check("Lock (click-through; drag/resize only when unlocked)", () => _s.Locked, v => _s.Locked = v));
             Row(grid, "", Check("Show overlay", () => _s.Visible, v => _s.Visible = v));
+            Row(grid, "", Check("Hide lyrics when paused", () => _s.HideWhenPaused, v => _s.HideWhenPaused = v));
 
             Row(grid, "Lyrics sources", Check("LRCLIB (public API, tried first)", () => _s.ProviderLrclib, v => _s.ProviderLrclib = v));
             Row(grid, "", Check("NetEase Cloud Music (unofficial endpoint, synced; opt-in, see README)", () => _s.ProviderNetEase, v => _s.ProviderNetEase = v));

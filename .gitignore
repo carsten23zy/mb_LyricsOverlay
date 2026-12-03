@@ -1,0 +1,15 @@
+# Build and release output
+**/bin/
+**/obj/
+/dist/
+/release/
+**/TestResults/
+
+# Local editor settings and runtime data
+.vs/
+*.user
+*.suo
+*.log
+*.log.old
+*.tmp
+settings.json

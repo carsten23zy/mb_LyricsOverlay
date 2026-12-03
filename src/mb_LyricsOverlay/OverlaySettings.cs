@@ -38,6 +38,7 @@ namespace MusicBeePlugin
         /// <summary>Click-through mode: the window ignores the mouse and cannot be moved.</summary>
         [DataMember] public bool Locked { get; set; }
         [DataMember] public bool Visible { get; set; }
+        [DataMember] public bool HideWhenPaused { get; set; }
 
         /// <summary>How the synced lines move when the current line changes. None = instant switch.</summary>
         [DataMember] public AnimationStyle Animation { get; set; }
@@ -77,6 +78,7 @@ namespace MusicBeePlugin
             Alignment = TextAlign.Center;
             Locked = false;
             Visible = true;
+            HideWhenPaused = false;
             Animation = AnimationStyle.Slide;
             AnimationMs = 320;
             AnimationEasing = EasingKind.EaseOutCubic;

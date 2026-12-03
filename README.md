@@ -76,6 +76,7 @@ while keeping the window position.
 | Easing | Ease out, Spring, Ease in-out or Linear | Ease out |
 | Lock | Click-through mode | Off |
 | Show overlay | Same as Tools > Show or Hide | On |
+| Hide lyrics when paused | Hide the overlay while paused and restore it on resume, if Show overlay is on | Off |
 | Lyrics sources | Which online providers may be used (see below) | LRCLIB and lyrics.ovh on, NetEase off |
 
 Position and size are saved when you finish moving or resizing the overlay.

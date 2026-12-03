@@ -8,6 +8,7 @@ projects target .NET Framework 4.8, and the reference assemblies come from NuGet
 ```
 dotnet build -c Release     # -> dist\mb_LyricsOverlay.dll and dist\mb_LyricsOverlayProvider.dll
 dotnet test -c Release      # unit tests, no network needed
+powershell -NoProfile -STA -ExecutionPolicy Bypass -File tools\test-overlay-lifecycle.ps1
 ```
 
 Release builds treat warnings as errors and land in `dist\`. To try a build, close MusicBee, copy
@@ -114,6 +115,8 @@ receive player events, and adding a provider to MusicBee's lyrics settings needs
 ranking, provider response parsing from fixtures, the provider chain (fallback, hedging, timeouts,
 breaker, 429), the resolver (cache, coalescing, cancellation, unwritable cache, no writes after
 shutdown), animation maths, User-Agent format and log cleanup. The WinForms and MusicBee glue in
-`src/mb_LyricsOverlay` has no automated tests. Use `MANUAL_TESTS.md`.
+`src/mb_LyricsOverlay` is covered by `tools/test-overlay-lifecycle.ps1` for application exit
+(visible, paused, hidden and queued UI work) and disabling the plugin. It uses the built DLL and a
+fake MusicBee host on .NET Framework. Use `MANUAL_TESTS.md` for integration inside MusicBee.
 
 Fixtures and test strings must stay synthetic. Never paste real lyrics into the repo.

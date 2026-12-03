@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Optional *Hide lyrics when paused* setting. The overlay returns on resume when *Show overlay* is on.
+- Automated overlay lifecycle checks for application exit, disabling, and queued UI updates.
+
+### Fixed
+- MusicBee exit could fail with a collection-modified exception when the plugin disposed its overlay
+  during WinForms' form-closing enumeration. Window disposal now waits until application exit.
+- UI updates queued before shutdown are ignored once the controller is disposed.
+
 ## [1.0.0] - 2026-10-05
 
 First public release.

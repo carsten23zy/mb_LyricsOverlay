@@ -46,6 +46,7 @@ namespace MusicBeePlugin
         int _unsyncedScroll;
         int _tickErrors;
         bool _playing;
+        bool _paused;
         bool _stopped;
         bool _disposed;
 
@@ -55,6 +56,9 @@ namespace MusicBeePlugin
             _api = api;
             _settingsPath = Path.Combine(dataDir, "settings.json");
             _settings = OverlaySettings.Load(_settingsPath);
+            var state = _api.Player_GetPlayState();
+            _playing = state == PlayState.Playing;
+            _paused = state == PlayState.Paused;
 
             // One shared client for every provider: gzip, 8 s per request, descriptive User-Agent.
             _http = LrclibClient.CreateHttpClient(Plugin.UserAgent, TimeSpan.FromSeconds(8));
@@ -73,14 +77,13 @@ namespace MusicBeePlugin
             _form.ScrollRequested += d => Safe("scroll", () => ScrollUnsynced(d));
             _form.SizeChanged += (s, e) => _contentVersion++;
             _ = _form.Handle; // create the handle now so BeginInvoke works even while hidden
-            if (_settings.Visible) _form.Show();
             ApplyAnimationSettings();
 
             _timer = new System.Windows.Forms.Timer { Interval = PollPlayingMs };
             _timer.Tick += (s, e) => OnTick();
             _frameTimer = new System.Windows.Forms.Timer { Interval = FrameMs };
             _frameTimer.Tick += (s, e) => OnFrame();
-            UpdateTimers();
+            UpdateVisibility();
         }
 
         public OverlaySettings Settings => _settings;
@@ -95,7 +98,10 @@ namespace MusicBeePlugin
             {
                 int gen = ++_generation;
                 _stopped = false;
-                _playing = _api.Player_GetPlayState() == PlayState.Playing;
+                var state = _api.Player_GetPlayState();
+                _playing = state == PlayState.Playing;
+                _paused = state == PlayState.Paused;
+                UpdateVisibility();
                 _lookupCts.Cancel();
                 _lookupCts.Dispose();
                 _lookupCts = new CancellationTokenSource();
@@ -134,6 +140,7 @@ namespace MusicBeePlugin
             {
                 var state = _api.Player_GetPlayState();
                 _playing = state == PlayState.Playing;
+                _paused = state == PlayState.Paused;
                 if (state == PlayState.Stopped)
                 {
                     _lookupCts.Cancel();
@@ -146,7 +153,7 @@ namespace MusicBeePlugin
                     // Stop then Play on the same track may not raise TrackChanged; reload ourselves.
                     OnTrackChanged();
                 }
-                UpdateTimers();
+                UpdateVisibility();
                 Render(force: true); // re-anchor the clock and snap on pause/resume
             });
         }
@@ -374,11 +381,20 @@ namespace MusicBeePlugin
 
         // ---------------------------------------------------------------- commands & settings
 
+        // Pause hiding is temporary; never overwrite the user's Show overlay preference.
+        void UpdateVisibility()
+        {
+            bool visible = _settings.Visible && !(_settings.HideWhenPaused && _paused);
+            if (visible && !_form.Visible) _form.Show();
+            else if (!visible && _form.Visible) _form.Hide();
+            UpdateTimers();
+        }
+
         public void ToggleVisible() => Ui(() =>
         {
             _settings.Visible = !_settings.Visible;
-            if (_settings.Visible) { _form.Show(); UpdateTimers(); Render(force: true); }
-            else { _form.Hide(); UpdateTimers(); }
+            UpdateVisibility();
+            Render(force: true);
             _settings.Save(_settingsPath);
         });
 
@@ -398,9 +414,7 @@ namespace MusicBeePlugin
             _contentVersion++;
             ApplyAnimationSettings();
             _form.ApplySettings(s);
-            if (s.Visible && !_form.Visible) _form.Show();
-            if (!s.Visible && _form.Visible) _form.Hide();
-            UpdateTimers();
+            UpdateVisibility();
             Render(force: true);
             if (persist) _settings.Save(_settingsPath);
         });
@@ -422,7 +436,7 @@ namespace MusicBeePlugin
             if (_disposed || _form.IsDisposed) return;
             if (_form.InvokeRequired)
             {
-                try { _form.BeginInvoke((Action)(() => Safe("ui", action))); }
+                try { _form.BeginInvoke((Action)(() => { if (!_disposed && !_form.IsDisposed) Safe("ui", action); })); }
                 catch (InvalidOperationException) { /* handle destroyed during shutdown */ }
             }
             else
@@ -438,7 +452,10 @@ namespace MusicBeePlugin
         }
 
         /// <summary>Call on the UI thread. Stops the timers, cancels lookups and prefetches, destroys the window.</summary>
-        public void Dispose()
+        public void Dispose() => Dispose(applicationExiting: false);
+
+        /// <summary>On host exit, leave the form collection intact until WinForms finishes closing forms.</summary>
+        public void Dispose(bool applicationExiting)
         {
             if (_disposed) return;
             Safe("save on close", SaveBounds);
@@ -450,9 +467,17 @@ namespace MusicBeePlugin
             _lookupCts.Cancel();
             _prefetchCts.Cancel();
             _resolver.Shutdown();
-            _form.Close();
-            _form.Dispose();
+            if (applicationExiting && !_form.IsDisposed)
+                Application.ApplicationExit += OnApplicationExit;
+            else
+                _form.Dispose();
             _http.Dispose();
+        }
+
+        void OnApplicationExit(object sender, EventArgs e)
+        {
+            Application.ApplicationExit -= OnApplicationExit;
+            Safe("dispose overlay window", () => _form.Dispose());
         }
     }
 }
