@@ -63,6 +63,23 @@ You'll need these test tracks:
 
 ## Settings and persistence
 
+- [ ] Horizontal Center + Vertical Bottom centers the overlay box on its current display and
+      places its bottom edge at the full display bottom, including the taskbar area. Try the
+      other anchors and anchoring only one axis. Text alignment still affects only the lyrics.
+- [ ] Resize an anchored box: it stays anchored. Drag it: both position controls return to Free.
+      Clicking without moving preserves the anchors. Restart: the anchors and size are restored.
+- [ ] Move the box to another monitor (including one left of the primary), then select anchors.
+      They use that monitor. Change resolution or disconnect it: anchored placement updates,
+      falling back to the primary display if disconnected. Check locked and hidden overlays too.
+- [ ] Unlocked: the padlock is visible inside the top-right corner, above the lyrics and clear of
+      the resize grips. Clicking it locks without moving the box; it and the panel disappear and
+      mouse clicks pass through. Unlock via menu/hotkey/Settings and both return. Press the button
+      then release outside it: the box remains unlocked. Check at 100%, 150% and 200% display scaling.
+- [ ] With Settings open, drag/resize/lock the overlay: the position controls and lock checkbox
+      update. Cancel restores the opening bounds, anchors and lock state; OK saves the changes.
+- [ ] On a small display, scroll through Settings: all settings remain reachable and the preview,
+      OK, Cancel and Reset controls remain visible.
+
 - [ ] Configure opens the dialog. Changing font, size, bold/italic, colours, outline, shadow,
       opacity, lines (try 1, 3, 5), alignment (left, center, right), line transition, transition
       length and easing updates the preview *and* the live overlay immediately. The preview steps

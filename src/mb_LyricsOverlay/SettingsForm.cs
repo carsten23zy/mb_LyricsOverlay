@@ -27,6 +27,7 @@ namespace MusicBeePlugin
         readonly OverlaySettings _s;
         readonly PreviewPanel _preview;
         readonly Label _fontLabel = new Label { AutoSize = true, Anchor = AnchorStyles.Left };
+        readonly Control _horizontalPosition, _verticalPosition, _lockControl;
         bool _loading;
 
         /// <summary>Raised with a fresh copy of the settings whenever the user changes something.</summary>
@@ -46,7 +47,8 @@ namespace MusicBeePlugin
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = SystemFonts.MessageBoxFont;
-            ClientSize = new Size(560, 800);
+            var work = Screen.FromPoint(Cursor.Position).WorkingArea;
+            ClientSize = new Size(560, Math.Min(800, Math.Max(320, work.Height - 100)));
 
             var grid = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(12) };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
@@ -74,7 +76,14 @@ namespace MusicBeePlugin
             align.SelectedItem = _s.Alignment;
             align.Tag = (Action)(() => align.SelectedItem = _s.Alignment);
             align.SelectedIndexChanged += (o, e) => { _s.Alignment = (TextAlign)align.SelectedItem; Notify(); };
-            Row(grid, "Alignment", align);
+            Row(grid, "Text alignment", align);
+
+            _horizontalPosition = Combo(new object[] { HorizontalPosition.Free, HorizontalPosition.Left, HorizontalPosition.Center, HorizontalPosition.Right },
+                v => v.ToString(), () => _s.HorizontalPosition, v => _s.HorizontalPosition = (HorizontalPosition)v);
+            Row(grid, "Horizontal position", _horizontalPosition);
+            _verticalPosition = Combo(new object[] { VerticalPosition.Free, VerticalPosition.Top, VerticalPosition.Middle, VerticalPosition.Bottom },
+                v => v.ToString(), () => _s.VerticalPosition, v => _s.VerticalPosition = (VerticalPosition)v);
+            Row(grid, "Vertical position", _verticalPosition);
 
             Row(grid, "Line transition", Combo(new object[] { AnimationStyle.Slide, AnimationStyle.Fade, AnimationStyle.None },
                 v => v.Equals(AnimationStyle.None) ? "None (instant)" : v.ToString(), () => _s.Animation, v => _s.Animation = (AnimationStyle)v));
@@ -82,7 +91,8 @@ namespace MusicBeePlugin
             Row(grid, "Easing", Combo(new object[] { EasingKind.EaseOutCubic, EasingKind.Spring, EasingKind.EaseInOutCubic, EasingKind.Linear },
                 v => EasingName((EasingKind)v), () => _s.AnimationEasing, v => _s.AnimationEasing = (EasingKind)v));
 
-            Row(grid, "", Check("Lock (click-through; drag/resize only when unlocked)", () => _s.Locked, v => _s.Locked = v));
+            _lockControl = Check("Lock (click-through; drag/resize only when unlocked)", () => _s.Locked, v => _s.Locked = v);
+            Row(grid, "", _lockControl);
             Row(grid, "", Check("Show overlay", () => _s.Visible, v => _s.Visible = v));
             Row(grid, "", Check("Hide lyrics when paused", () => _s.HideWhenPaused, v => _s.HideWhenPaused = v));
 
@@ -104,10 +114,12 @@ namespace MusicBeePlugin
             AcceptButton = ok;
             CancelButton = cancel;
 
-            var previewHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 0, 12, 0) };
+            var previewHost = new Panel { Dock = DockStyle.Bottom, Height = 140, Padding = new Padding(12, 0, 12, 0) };
             previewHost.Controls.Add(previewBox);
+            var settingsHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            settingsHost.Controls.Add(grid);
+            Controls.Add(settingsHost);
             Controls.Add(previewHost);
-            Controls.Add(grid);
             Controls.Add(buttons);
 
             UpdateFontLabel();
@@ -115,6 +127,24 @@ namespace MusicBeePlugin
 
         /// <summary>The settings to restore if the user cancels.</summary>
         public OverlaySettings Original => _original.Clone();
+
+        /// <summary>Reflect a drag, resize or lock on the real overlay without starting another edit.</summary>
+        public void SynchronizePlacement(OverlaySettings current)
+        {
+            _loading = true;
+            try
+            {
+                _s.X = current.X; _s.Y = current.Y;
+                _s.Width = current.Width; _s.Height = current.Height;
+                _s.HorizontalPosition = current.HorizontalPosition;
+                _s.VerticalPosition = current.VerticalPosition;
+                _s.Locked = current.Locked;
+                RefreshControls(_horizontalPosition);
+                RefreshControls(_verticalPosition);
+                RefreshControls(_lockControl);
+            }
+            finally { _loading = false; }
+        }
 
         void Notify()
         {
@@ -151,6 +181,8 @@ namespace MusicBeePlugin
             // Keep the window where it is and keep it visible; reset only the look.
             d.Visible = _s.Visible;
             d.X = _s.X; d.Y = _s.Y; d.Width = _s.Width; d.Height = _s.Height;
+            d.HorizontalPosition = _s.HorizontalPosition;
+            d.VerticalPosition = _s.VerticalPosition;
             _loading = true;
             foreach (var p in typeof(OverlaySettings).GetProperties())
                 if (p.CanWrite) p.SetValue(_s, p.GetValue(d));

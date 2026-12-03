@@ -9,6 +9,7 @@ projects target .NET Framework 4.8, and the reference assemblies come from NuGet
 dotnet build -c Release     # -> dist\mb_LyricsOverlay.dll and dist\mb_LyricsOverlayProvider.dll
 dotnet test -c Release      # unit tests, no network needed
 powershell -NoProfile -STA -ExecutionPolicy Bypass -File tools\test-overlay-lifecycle.ps1
+powershell -NoProfile -STA -ExecutionPolicy Bypass -File tools\test-overlay-placement.ps1
 ```
 
 Release builds treat warnings as errors and land in `dist\`. To try a build, close MusicBee, copy

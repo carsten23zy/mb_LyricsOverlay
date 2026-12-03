@@ -35,6 +35,8 @@ namespace MusicBeePlugin
         readonly List<FrameItem> _items = new List<FrameItem>();
 
         OverlaySettings _settings;
+        OverlaySettings _settingsBeforeEdit;
+        public event Action<OverlaySettings> SettingsChanged;
         CancellationTokenSource _lookupCts = new CancellationTokenSource();
         CancellationTokenSource _prefetchCts = new CancellationTokenSource();
         int _generation;                 // bumps on every track change; stale lookups are dropped
@@ -74,6 +76,7 @@ namespace MusicBeePlugin
 
             _form = new OverlayForm(_settings);
             _form.BoundsCommitted += (s, e) => Safe("save bounds", SaveBounds);
+            _form.LockRequested += (s, e) => SetLocked(true);
             _form.ScrollRequested += d => Safe("scroll", () => ScrollUnsynced(d));
             _form.SizeChanged += (s, e) => _contentVersion++;
             _ = _form.Handle; // create the handle now so BeginInvoke works even while hidden
@@ -395,37 +398,72 @@ namespace MusicBeePlugin
             _settings.Visible = !_settings.Visible;
             UpdateVisibility();
             Render(force: true);
-            _settings.Save(_settingsPath);
+            PersistSettings();
         });
 
-        public void ToggleLocked() => Ui(() =>
+        public void ToggleLocked() => Ui(() => SetLocked(!_settings.Locked));
+
+        public void SetLocked(bool locked) => Ui(() =>
         {
             var s = _settings.Clone();
-            s.Locked = !s.Locked;
+            s.Locked = locked;
             ApplySettings(s, persist: true);
         });
 
-        /// <summary>Applies settings immediately (used for live preview and OK in the dialog).</summary>
-        public void ApplySettings(OverlaySettings s, bool persist) => Ui(() =>
+        /// <summary>Start a live-preview transaction; overlay interactions remain provisional too.</summary>
+        public OverlaySettings BeginSettingsEdit()
         {
-            // Position and size belong to the window; the dialog doesn't edit them.
-            s.X = _form.Left; s.Y = _form.Top; s.Width = _form.Width; s.Height = _form.Height;
+            CaptureBounds();
+            _settingsBeforeEdit = _settings.Clone();
+            return _settings.Clone();
+        }
+
+        /// <summary>ShowDialog disables other thread windows; keep the overlay available for tuning.</summary>
+        public void EnableOverlayInteraction() => Ui(() => NativeMethods.EnableWindow(_form.Handle, true));
+
+        public void EndSettingsEdit(OverlaySettings result, bool accept) => Ui(() =>
+        {
+            var final = accept ? result : _settingsBeforeEdit;
+            _settingsBeforeEdit = null;
+            ApplySettings(final, persist: true, restoreBounds: !accept);
+        });
+
+        /// <summary>Applies settings immediately (used for live preview and OK in the dialog).</summary>
+        public void ApplySettings(OverlaySettings s, bool persist, bool restoreBounds = false) => Ui(() =>
+        {
+            if (!restoreBounds)
+            {
+                s.X = _form.Left; s.Y = _form.Top; s.Width = _form.Width; s.Height = _form.Height;
+            }
             _settings = s;
             _contentVersion++;
             ApplyAnimationSettings();
-            _form.ApplySettings(s);
+            _form.ApplySettings(s, restoreBounds);
+            CaptureBounds();
             UpdateVisibility();
             Render(force: true);
-            if (persist) _settings.Save(_settingsPath);
+            if (persist) PersistSettings();
+            SettingsChanged?.Invoke(_settings.Clone());
         });
 
         public void SaveSettings() => Ui(() => { SaveBounds(); });
 
         void SaveBounds()
         {
+            CaptureBounds();
+            PersistSettings();
+            SettingsChanged?.Invoke(_settings.Clone());
+        }
+
+        void CaptureBounds()
+        {
             _settings.X = _form.Left; _settings.Y = _form.Top;
             _settings.Width = _form.Width; _settings.Height = _form.Height;
-            _settings.Save(_settingsPath);
+        }
+
+        void PersistSettings()
+        {
+            if (_settingsBeforeEdit == null) _settings.Save(_settingsPath);
         }
 
         // ---------------------------------------------------------------- plumbing

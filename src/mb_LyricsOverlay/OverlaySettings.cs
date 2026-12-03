@@ -34,6 +34,8 @@ namespace MusicBeePlugin
         [DataMember] public int Opacity { get; set; }
         [DataMember] public int LinesShown { get; set; }
         [DataMember] public TextAlign Alignment { get; set; }
+        [DataMember] public HorizontalPosition HorizontalPosition { get; set; }
+        [DataMember] public VerticalPosition VerticalPosition { get; set; }
 
         /// <summary>Click-through mode: the window ignores the mouse and cannot be moved.</summary>
         [DataMember] public bool Locked { get; set; }
@@ -76,6 +78,8 @@ namespace MusicBeePlugin
             Opacity = 100;
             LinesShown = 3;
             Alignment = TextAlign.Center;
+            HorizontalPosition = HorizontalPosition.Free;
+            VerticalPosition = VerticalPosition.Free;
             Locked = false;
             Visible = true;
             HideWhenPaused = false;
@@ -120,12 +124,13 @@ namespace MusicBeePlugin
             var area = Screen.PrimaryScreen.WorkingArea;
             int w = Math.Max(200, Width), h = Math.Max(60, Height);
             var fallback = new Rectangle(area.Left + (area.Width - w) / 2, area.Bottom - h - 40, w, h);
-            if (X == int.MinValue) return fallback;
-            var r = new Rectangle(X, Y, w, h);
+            var r = X == int.MinValue ? fallback : new Rectangle(X, Y, w, h);
             // Pull the window back on screen if a monitor was disconnected since last time.
+            bool onScreen = false;
             foreach (var s in Screen.AllScreens)
-                if (s.WorkingArea.IntersectsWith(r)) return r;
-            return fallback;
+                if (s.Bounds.IntersectsWith(r)) { onScreen = true; break; }
+            if (!onScreen) r = fallback;
+            return OverlayPlacement.Calculate(r, Screen.FromRectangle(r).Bounds, HorizontalPosition, VerticalPosition);
         }
 
         public static OverlaySettings Load(string path)

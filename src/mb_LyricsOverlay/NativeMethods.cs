@@ -15,10 +15,14 @@ namespace MusicBeePlugin
         public const int WM_NCHITTEST = 0x0084;
         public const int WM_NCLBUTTONDBLCLK = 0x00A3;
         public const int WM_EXITSIZEMOVE = 0x0232;
+        public const int WM_ENTERSIZEMOVE = 0x0231;
+        public const int WM_MOVING = 0x0216;
+        public const int WM_DISPLAYCHANGE = 0x007E;
         public const int WM_MOUSEACTIVATE = 0x0021;
         public const int MA_NOACTIVATE = 3;
 
         public const int HTTRANSPARENT = -1;
+        public const int HTCLIENT = 1;
         public const int HTCAPTION = 2;
         public const int HTLEFT = 10, HTRIGHT = 11, HTTOP = 12, HTTOPLEFT = 13, HTTOPRIGHT = 14;
         public const int HTBOTTOM = 15, HTBOTTOMLEFT = 16, HTBOTTOMRIGHT = 17;
@@ -68,5 +72,6 @@ namespace MusicBeePlugin
         // GetWindowLong/SetWindowLong are fine for GWL_EXSTYLE on both 32- and 64-bit.
         [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+        [DllImport("user32.dll")] public static extern bool EnableWindow(IntPtr hWnd, bool enable);
     }
 }

@@ -8,6 +8,7 @@ online, preferring time-synced lyrics from [LRCLIB](https://lrclib.net).
 - Lock the overlay to make it click-through, or unlock it to drag and resize it.
 - Font, colours, outline, shadow, opacity, number of lines, alignment and line transition are all
   adjustable, with a live preview.
+- Snap the overlay box to display edges or centers, and lock it directly with its padlock button.
 - Uses lyrics already in your files first. Fetched lyrics are only shown and cached, never written
   into your music files.
 
@@ -42,7 +43,8 @@ same way, enable it, then tick the provider in that list.
 - The overlay appears near the bottom of the main screen when a track plays.
 - **Unlocked** (the default on first run): a faint dashed panel shows behind the text. Drag it to
   move it, and drag the edges or corners to resize it. For plain (unsynced) lyrics, click the
-  overlay and use the mouse wheel to scroll.
+  overlay and use the mouse wheel to scroll. Click the padlock in the top-right corner to lock it
+  after positioning. The button and panel disappear together.
 - **Locked**: only the text is drawn and mouse clicks pass through to the windows underneath.
 - **Tools menu**: *Lyrics Overlay: Show or Hide* and *Lyrics Overlay: Lock or Unlock*. Both can be
   bound to keys under **Preferences > Hotkeys**. Tick *global* there to use them outside MusicBee.
@@ -61,7 +63,8 @@ same way, enable it, then tick the provider in that list.
 
 Open **Preferences > Plugins > Lyrics Overlay > Configure**. Changes show at once in the preview
 and on the overlay. **Cancel** undoes them and **Reset to defaults** restores the default look
-while keeping the window position.
+while keeping the window position and anchors. Changes made directly on the overlay while Settings
+is open are provisional too: **Cancel** restores the opening position, size and lock state.
 
 | Setting | What it does | Default |
 |---|---|---|
@@ -70,7 +73,9 @@ while keeping the window position.
 | Outline thickness, shadow distance | Outline width and shadow offset | 2.5, 2 |
 | Opacity | Transparency of the whole overlay, 10–100 % | 100 % |
 | Lines shown | Number of lines, the current one in the middle | 3 |
-| Alignment | Left, center or right | Center |
+| Text alignment | Text alignment inside the overlay: left, center or right | Center |
+| Horizontal position | Anchor the overlay box to the display's left edge, center or right edge; Free allows manual positioning | Free |
+| Vertical position | Anchor the overlay box to the display's top edge, middle or bottom edge; Free allows manual positioning | Free |
 | Line transition | **Slide**: lines scroll up, the new line grows and brightens. **Fade**: old and new lines crossfade in place. **None**: instant switch. | Slide |
 | Transition length | 100–1000 ms | 320 ms |
 | Easing | Ease out, Spring, Ease in-out or Linear | Ease out |
@@ -80,6 +85,12 @@ while keeping the window position.
 | Lyrics sources | Which online providers may be used (see below) | LRCLIB and lyrics.ovh on, NetEase off |
 
 Position and size are saved when you finish moving or resizing the overlay.
+Anchors use the entire current display, including the taskbar area, with no gap. For example,
+**Center + Bottom** horizontally centers the box and puts its bottom edge against the bottom of
+the display. Each axis can be anchored independently. Resizing keeps the selected anchors;
+dragging to a new position releases both axes to Free. Anchors survive restarts and display
+resolution changes. If the current display disconnects, the overlay moves to the primary display.
+Unlock it again using the Tools menu, its assigned hotkey, or Settings.
 
 ## Where lyrics come from
 

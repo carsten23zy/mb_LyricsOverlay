@@ -37,9 +37,20 @@ namespace MusicBeePlugin
         Size _framePathSize;
         readonly SolidBrush _frameFill = new SolidBrush(Color.FromArgb(70, 20, 20, 24));
         readonly Pen _framePen = new Pen(Color.FromArgb(140, 255, 255, 255), 1f) { DashStyle = DashStyle.Dash };
+        readonly SolidBrush _lockFill = new SolidBrush(Color.FromArgb(245, 35, 35, 42));
+        readonly SolidBrush _lockHoverFill = new SolidBrush(Color.FromArgb(255, 65, 65, 78));
+        readonly SolidBrush _lockPressedFill = new SolidBrush(Color.FromArgb(255, 22, 22, 28));
+        readonly Pen _lockPen = new Pen(Color.White, 1.5f);
+        readonly ToolTip _lockTip = new ToolTip();
+        string _displayName;
+        bool _placementReady, _placing, _inSizeMove, _userMoving, _displayChangePending, _disposing;
+        Rectangle _boundsBeforeMove;
+        bool _lockPressed, _lockHovered;
 
         /// <summary>User finished dragging or resizing.</summary>
         public event EventHandler BoundsCommitted;
+        /// <summary>The on-overlay button requests locking, never toggling.</summary>
+        public event EventHandler LockRequested;
         /// <summary>Mouse wheel while unlocked (used to scroll unsynced lyrics). Arg: +1 down, -1 up.</summary>
         public event Action<int> ScrollRequested;
 
@@ -55,6 +66,8 @@ namespace MusicBeePlugin
             Text = "Lyrics Overlay";
             MinimumSize = new Size(200, 60);
             Bounds = settings.GetBounds();
+            _displayName = Screen.FromRectangle(Bounds).DeviceName;
+            _placementReady = true;
         }
 
         protected override bool ShowWithoutActivation => true;
@@ -70,10 +83,22 @@ namespace MusicBeePlugin
             }
         }
 
-        public void ApplySettings(OverlaySettings settings)
+        public void ApplySettings(OverlaySettings settings, bool restoreBounds = false)
         {
             bool lockChanged = settings.Locked != _settings.Locked;
+            bool anchorsChanged = settings.HorizontalPosition != _settings.HorizontalPosition
+                || settings.VerticalPosition != _settings.VerticalPosition;
             _settings = settings;
+            if (restoreBounds)
+            {
+                _placing = true;
+                try { Bounds = settings.GetBounds(); }
+                finally { _placing = false; }
+                _displayName = Screen.FromRectangle(Bounds).DeviceName;
+            }
+            else if (anchorsChanged) _displayName = Screen.FromRectangle(Bounds).DeviceName;
+            ApplyAnchors();
+            if (settings.Locked) CancelLockPress();
             if (lockChanged && IsHandleCreated)
             {
                 int ex = GetWindowLong(Handle, GWL_EXSTYLE);
@@ -81,6 +106,45 @@ namespace MusicBeePlugin
                 SetWindowLong(Handle, GWL_EXSTYLE, ex);
             }
             Redraw();
+        }
+
+        void ApplyAnchors()
+        {
+            if (!_placementReady || _placing) return;
+            Screen display = null;
+            foreach (var screen in Screen.AllScreens)
+                if (screen.DeviceName == _displayName) { display = screen; break; }
+            display = display ?? Screen.PrimaryScreen;
+            _displayName = display.DeviceName;
+            _placing = true;
+            try
+            {
+                Bounds = OverlayPlacement.Calculate(Bounds, display.Bounds,
+                    _settings.HorizontalPosition, _settings.VerticalPosition);
+            }
+            finally { _placing = false; }
+        }
+
+        void RefreshDisplayPlacement()
+        {
+            bool displayExists = false, onScreen = false;
+            foreach (var screen in Screen.AllScreens)
+            {
+                if (screen.DeviceName == _displayName) displayExists = true;
+                if (screen.Bounds.IntersectsWith(Bounds)) onScreen = true;
+            }
+            if (!displayExists || !onScreen)
+            {
+                var display = Screen.PrimaryScreen;
+                _displayName = display.DeviceName;
+                var area = display.WorkingArea;
+                _placing = true;
+                try { Location = new Point(area.Left + (area.Width - Width) / 2, area.Bottom - Height - 40); }
+                finally { _placing = false; }
+            }
+            ApplyAnchors();
+            Redraw();
+            BoundsCommitted?.Invoke(this, EventArgs.Empty);
         }
 
         public void SetLines(IList<DisplayLine> lines)
@@ -104,12 +168,104 @@ namespace MusicBeePlugin
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            UpdateMinimumSize();
+            Redraw();
+        }
+
+        void UpdateMinimumSize()
+        {
+            float scale = DeviceDpi / 96f;
+            MinimumSize = new Size((int)Math.Ceiling(200 * scale), (int)Math.Ceiling(60 * scale));
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            UpdateMinimumSize();
+            if (!_inSizeMove) ApplyAnchors();
             Redraw();
         }
 
         protected override void OnSizeChanged(EventArgs e)
         {
             base.OnSizeChanged(e);
+            if (!_inSizeMove) ApplyAnchors();
+            Redraw();
+        }
+
+        int ResizeGrip => Math.Max(Grip, (int)Math.Ceiling(Grip * DeviceDpi / 96f));
+
+        Rectangle LockButtonBounds => CalculateLockButtonBounds(Size, DeviceDpi);
+
+        static Rectangle CalculateLockButtonBounds(Size size, int dpi)
+        {
+            float scale = dpi / 96f;
+            int side = (int)Math.Ceiling(28 * scale);
+            int inset = Math.Max(Grip, (int)Math.Ceiling(Grip * scale)) + (int)Math.Ceiling(4 * scale);
+            return new Rectangle(size.Width - inset - side, inset, side, side);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (!_settings.Locked && e.Button == MouseButtons.Left && LockButtonBounds.Contains(e.Location))
+            {
+                _lockPressed = true;
+                _lockHovered = true;
+                Capture = true;
+                Redraw();
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            bool activate = _lockPressed && e.Button == MouseButtons.Left
+                && !_settings.Locked && LockButtonBounds.Contains(e.Location);
+            if (e.Button == MouseButtons.Left) CancelLockPress();
+            base.OnMouseUp(e);
+            if (activate) LockRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            bool hovered = !_settings.Locked && LockButtonBounds.Contains(e.Location);
+            if (hovered == _lockHovered) return;
+            _lockHovered = hovered;
+            Cursor = hovered ? Cursors.Hand : Cursors.Default;
+            _lockTip.SetToolTip(this, hovered ? "Lock overlay" : null);
+            Redraw();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (_disposing) return;
+            _lockHovered = false;
+            Cursor = Cursors.Default;
+            _lockTip.SetToolTip(this, null);
+            Redraw();
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if (!Capture) CancelLockPress();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (!Visible) CancelLockPress();
+        }
+
+        void CancelLockPress()
+        {
+            _lockPressed = _lockHovered = false;
+            if (_disposing) return;
+            if (Capture) Capture = false;
+            Cursor = Cursors.Default;
+            _lockTip.SetToolTip(this, null);
             Redraw();
         }
 
@@ -123,6 +279,29 @@ namespace MusicBeePlugin
         {
             switch (m.Msg)
             {
+                case WM_ENTERSIZEMOVE:
+                    _boundsBeforeMove = Bounds;
+                    _displayName = Screen.FromRectangle(Bounds).DeviceName;
+                    _inSizeMove = true;
+                    _userMoving = false;
+                    break;
+                case WM_MOVING:
+                    if (_inSizeMove) _userMoving = true;
+                    break;
+                case WM_DISPLAYCHANGE:
+                    base.WndProc(ref m);
+                    if (!_displayChangePending && IsHandleCreated && !IsDisposed && !_disposing)
+                    {
+                        _displayChangePending = true;
+                        BeginInvoke((Action)(() =>
+                        {
+                            _displayChangePending = false;
+                            if (IsDisposed || _disposing) return;
+                            try { RefreshDisplayPlacement(); }
+                            catch (Exception ex) { FileLog.Error("display placement", ex); }
+                        }));
+                    }
+                    return;
                 case WM_NCHITTEST:
                     m.Result = (IntPtr)HitTest(m.LParam);
                     return;
@@ -133,6 +312,16 @@ namespace MusicBeePlugin
                     return;
                 case WM_EXITSIZEMOVE:
                     base.WndProc(ref m);
+                    _inSizeMove = false;
+                    if (_userMoving && Location != _boundsBeforeMove.Location)
+                    {
+                        _settings.HorizontalPosition = HorizontalPosition.Free;
+                        _settings.VerticalPosition = VerticalPosition.Free;
+                        _displayName = Screen.FromRectangle(Bounds).DeviceName;
+                    }
+                    else ApplyAnchors();
+                    _userMoving = false;
+                    Redraw();
                     BoundsCommitted?.Invoke(this, EventArgs.Empty);
                     return;
             }
@@ -144,7 +333,9 @@ namespace MusicBeePlugin
             if (_settings.Locked) return HTTRANSPARENT;
             int v = unchecked((int)lParam.ToInt64());
             var p = PointToClient(new Point((short)(v & 0xFFFF), (short)((v >> 16) & 0xFFFF)));
-            bool l = p.X < Grip, r = p.X >= Width - Grip, t = p.Y < Grip, b = p.Y >= Height - Grip;
+            if (LockButtonBounds.Contains(p)) return HTCLIENT;
+            int grip = ResizeGrip;
+            bool l = p.X < grip, r = p.X >= Width - grip, t = p.Y < grip, b = p.Y >= Height - grip;
             if (t && l) return HTTOPLEFT;
             if (t && r) return HTTOPRIGHT;
             if (b && l) return HTBOTTOMLEFT;
@@ -159,7 +350,7 @@ namespace MusicBeePlugin
         /// <summary>Renders into the persistent premultiplied surface and pushes it to the layered window.</summary>
         public void Redraw()
         {
-            if (!IsHandleCreated || IsDisposed || Width <= 0 || Height <= 0) return;
+            if (_disposing || !IsHandleCreated || IsDisposed || Width <= 0 || Height <= 0) return;
             if (!EnsureSurface()) return;
 
             _g.ResetTransform();
@@ -168,6 +359,7 @@ namespace MusicBeePlugin
             var area = new RectangleF(0, 0, Width, Height);
             if (_frame != null) _renderer.DrawFrame(_g, area, _settings, _frame, _frameHeightEm);
             else _renderer.Draw(_g, area, _settings, _lines);
+            if (!_settings.Locked) DrawLockButton(_g);
             _g.Flush(FlushIntention.Sync);
             GdiFlush();
             Push();
@@ -238,6 +430,20 @@ namespace MusicBeePlugin
             g.DrawPath(_framePen, _framePath);
         }
 
+        void DrawLockButton(Graphics g)
+        {
+            g.ResetTransform();
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var box = LockButtonBounds;
+            g.FillRectangle(_lockPressed && _lockHovered ? _lockPressedFill : _lockHovered ? _lockHoverFill : _lockFill, box);
+            float scale = box.Width / 28f;
+            _lockPen.Width = 1.5f * scale;
+            g.DrawRectangle(_lockPen, box.X + scale, box.Y + scale, box.Width - 2 * scale, box.Height - 2 * scale);
+            g.DrawArc(_lockPen, box.X + 9 * scale, box.Y + 5 * scale, 10 * scale, 14 * scale, 180, 180);
+            g.DrawRectangle(_lockPen, box.X + 8 * scale, box.Y + 12 * scale, 12 * scale, 10 * scale);
+            g.DrawLine(_lockPen, box.X + 14 * scale, box.Y + 15 * scale, box.X + 14 * scale, box.Y + 19 * scale);
+        }
+
         static GraphicsPath RoundedRect(RectangleF r, float radius)
         {
             float d = radius * 2;
@@ -277,10 +483,16 @@ namespace MusicBeePlugin
         {
             if (disposing)
             {
+                _disposing = true;
                 _renderer.Dispose();
                 _framePath?.Dispose();
                 _frameFill.Dispose();
                 _framePen.Dispose();
+                _lockTip.Dispose();
+                _lockFill.Dispose();
+                _lockHoverFill.Dispose();
+                _lockPressedFill.Dispose();
+                _lockPen.Dispose();
                 FreeSurface();
             }
             base.Dispose(disposing);

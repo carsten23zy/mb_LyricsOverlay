@@ -55,14 +55,32 @@ namespace MusicBeePlugin
         {
             Guard("configure", () =>
             {
-                var current = _controller?.Settings ?? OverlaySettings.Load(SettingsPath);
-                using (var dlg = new SettingsForm(current))
+                var controller = _controller;
+                var current = controller?.BeginSettingsEdit() ?? OverlaySettings.Load(SettingsPath);
+                bool accepted = false;
+                var final = current;
+                try
                 {
-                    dlg.Changed += s => _controller?.ApplySettings(s, persist: false);
-                    var result = dlg.ShowDialog(MainWindow());
-                    var final = result == DialogResult.OK ? dlg.Result : dlg.Original;
-                    if (_controller != null) _controller.ApplySettings(final, persist: true);
-                    else if (result == DialogResult.OK) final.Save(SettingsPath);
+                    using (var dlg = new SettingsForm(current))
+                    {
+                        dlg.Changed += s => controller?.ApplySettings(s, persist: false);
+                        dlg.Shown += (s, e) => controller?.EnableOverlayInteraction();
+                        if (controller != null) controller.SettingsChanged += dlg.SynchronizePlacement;
+                        try
+                        {
+                            accepted = dlg.ShowDialog(MainWindow()) == DialogResult.OK;
+                            final = dlg.Result;
+                        }
+                        finally
+                        {
+                            if (controller != null) controller.SettingsChanged -= dlg.SynchronizePlacement;
+                        }
+                    }
+                }
+                finally
+                {
+                    if (controller != null) controller.EndSettingsEdit(final, accepted);
+                    else if (accepted) final.Save(SettingsPath);
                 }
             });
             return true;
